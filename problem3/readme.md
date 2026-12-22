@@ -1,1 +1,13 @@
 尝试手搓一版
+
+# 问题：
+- 命名不合理
+``` python
+class ReadFileTool(BaseTool):
+    name:str = "read_file"
+    description:str = "读取文本文件"
+    args = ReadFileArgs # 准备传入run的参数
+    async def run(self,arguments:ReadFileArgs) -> str:
+        return Path(arguments.path).read_text(encoding="utf-8")
+```
+这里原本的args为args_model，不易读

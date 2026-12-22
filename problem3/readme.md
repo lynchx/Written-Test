@@ -11,3 +11,5 @@ class ReadFileTool(BaseTool):
         return Path(arguments.path).read_text(encoding="utf-8")
 ```
 这里原本的args为args_model，不易读
+
+- demo版不考虑工具调用可能有多个字段而非简单的字符拼接

@@ -1,19 +1,29 @@
 import asyncio
-from message import Message,TextBlock
-from provider import MockProvider
-from events import MessageDone,TextDelta
-from tools import ReadFileTool,ToolRegistry
+from collections.abc import AsyncIterator
+from events import MessageDone, StreamEvent, TextDelta, ToolCallReady
+from loop import AgentRunner
+from message import Message, ToolResultBlock, ToolUseBlock
+from tools import ReadFileTool, ToolRegistry
+
+class FakeAgentProvider:
+    async def stream(self,messages:list[Message]) -> AsyncIterator[StreamEvent]:
+        # 取出对话历史最后一条消息的第一个块
+        last_block = messages[-1].blocks[0]
+        # 第一轮：先调工具
+        if not isinstance(last_block,ToolResultBlock):
+            yield ToolCallReady(call=ToolUseBlock(call_id="1",name="read_file",raw_arguments='{"path":"problem3/events.py"}'))
+            yield MessageDone(finish_reason="tool_calls")
+        # 第二轮：读工具返回结果
+        else:
+            yield TextDelta(text=f"读到文件内容了：\n{last_block.content}")
+            yield MessageDone(finish_reason="stop")
 
 async def main():
-    provider = MockProvider()
-    msg = Message(role="user",blocks=[TextBlock(text="你好")])
+    # 注册所有工具
     reg = ToolRegistry()
     reg.register(ReadFileTool())
-    print(reg.specs())
-    async for event in provider.stream([msg]):
-        if isinstance(event,TextDelta):
-            print(event.text,end="",flush=True)
-        elif isinstance(event,MessageDone):
-            print()
+    agent = AgentRunner(provider = FakeAgentProvider(),registry=reg)
+    answer = await agent.run_turn("帮我读 events.py")
+    print(answer)
 
 asyncio.run(main())

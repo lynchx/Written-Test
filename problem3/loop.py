@@ -43,9 +43,10 @@ class AgentRunner:
             return ToolResultBlock(call_id=call.call_id,name=call.name,content=str(e),is_error=True)
     
     async def run_turn(self,prompt:str) -> str:
-        # 加入到历史记录中
+        # 把用户输入以TextBlock格式构造出Message然后加入到历史记录中
         self.history.append(Message(role="user",blocks=[TextBlock(text=prompt)]))
         for _ in range(self.max_steps):
+            # 获取模型的Message输出
             assistant = await self._ask_model()
             self.history.append(assistant)
             calls = [b for b in assistant.blocks if isinstance(b,ToolUseBlock)]

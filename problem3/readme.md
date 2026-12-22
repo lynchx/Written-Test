@@ -13,3 +13,4 @@ class ReadFileTool(BaseTool):
 这里原本的args为args_model，不易读
 
 - demo版不考虑工具调用可能有多个字段而非简单的字符拼接
+- [Errno 2] No such file or directory: 'problem3/events.py'。终端换个工作目录程序就不能用了

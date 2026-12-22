@@ -2,13 +2,29 @@ from provider import BaseProvider
 from tools import ToolRegistry
 from events import TextDelta, ToolCallReady
 from message import Message, TextBlock, ToolResultBlock, ToolUseBlock
+from session import SessionStore
 
 class AgentRunner:
-    def __init__(self,provider:BaseProvider,registry:ToolRegistry,max_steps:int = 10):
+    def __init__(
+        self,
+        provider:BaseProvider,
+        registry:ToolRegistry,
+        max_steps:int = 10,
+        session:SessionStore | None = None
+    ):
         self.provider = provider
         self.registry = registry
         self.max_steps = max_steps
-        self.history:list[Message] = []
+        self.session = session
+        self.history:list[Message] = session.load() if session is not None else []
+        
+    # 把所有Message从内存存入到硬盘
+    def _record(self,message:Message) -> None:
+        self.history.append(message)
+        if self.session is not None:
+            self.session.append(message)
+        
+    # 获取模型输出
     async def _ask_model(self) -> Message:
         text_parts:list[str] = []
         tool_calls:list[ToolUseBlock] = []
@@ -44,11 +60,11 @@ class AgentRunner:
     
     async def run_turn(self,prompt:str) -> str:
         # 把用户输入以TextBlock格式构造出Message然后加入到历史记录中
-        self.history.append(Message(role="user",blocks=[TextBlock(text=prompt)]))
+        self._record(Message(role="user",blocks=[TextBlock(text=prompt)]))
         for _ in range(self.max_steps):
             # 获取模型的Message输出
             assistant = await self._ask_model()
-            self.history.append(assistant)
+            self._record(assistant)
             calls = [b for b in assistant.blocks if isinstance(b,ToolUseBlock)]
             if not calls:
                 return assistant.text
@@ -56,5 +72,5 @@ class AgentRunner:
             for call in calls:
                 result = await self._run_tool(call)
                 results.append(result)
-            self.history.append(Message(role="user",blocks=results))
+            self._record(Message(role="user",blocks=results))
         return "达到最大步数"

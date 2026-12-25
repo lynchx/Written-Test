@@ -2,10 +2,12 @@ from collections.abc import AsyncIterator
 from typing import Protocol
 from message import Message
 from events import MessageDone,StreamEvent,TextDelta
+from tools import ToolSpec
 class BaseProvider(Protocol):
     def stream(
         self,
         messages:list[Message],
+        tools:list[ToolSpec]
     ) -> AsyncIterator[StreamEvent]:
         ...
 

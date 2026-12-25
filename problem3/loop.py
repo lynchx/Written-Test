@@ -29,7 +29,7 @@ class AgentRunner:
         text_parts:list[str] = []
         tool_calls:list[ToolUseBlock] = []
         # 根据收到的事件来在内存中组装数据
-        async for event in self.provider.stream(self.history):
+        async for event in self.provider.stream(self.history,self.registry.specs()):
             if isinstance(event,TextDelta):
                 text_parts.append(event.text)
                 # TODO 此处可添加cli输出效果

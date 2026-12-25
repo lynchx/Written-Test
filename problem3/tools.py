@@ -3,9 +3,11 @@ from  pydantic import BaseModel
 from pathlib import Path
 
 class ToolSpec(BaseModel):
+    """工具说明书:name:"read_file",description:"读文件",
+    input_schema:{"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}"""
     name:str
     description:str
-    input_schema:dict[str,Any]
+    input_schema:dict[str,Any] # 工具所需输入（大纲）。例: {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}
 class BaseTool:
     name:str
     description:str

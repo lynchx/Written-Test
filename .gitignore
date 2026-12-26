@@ -25,3 +25,6 @@ logs/
 .DS_Store
 .vscode/
 .idea/
+
+# 配置文件和历史对话记录
+*.json

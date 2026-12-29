@@ -70,49 +70,56 @@ def main():
         })
 
         # 根据response做动作
-        for _ in range(10):
+        max_single_round = int(os.getenv("MAX_SINGLE_ROUND"))
+        for _ in range(max_single_round):
             # 调用大模型
             response = client.chat.completions.create(
                 model="deepseek-flash",
                 messages=messages,
                 tools=tools
             )
-            messages.append(response.choices[0].message)
+            # 暂存response中常用的部分
+            message = response.choices[0].message
+            messages.append(message)
             # 根据回复做反应
             if response.choices[0].finish_reason == "tool_calls":
-                tool_name = response.choices[0].message.tool_calls[0].function.name
-                arguments = json.loads(response.choices[0].message.tool_calls[0].function.arguments)
+                for tool_call in message.tool_calls:
+                    tool_name = tool_call.function.name
+                    arguments = json.loads(tool_call.function.arguments)
 
-                if(tool_name == "read_file"):
-                    # 调用工具
-                    file_content = read_file(arguments["path"])
-                    # 记录调用结果
-                    toolcall_id = response.choices[0].message.tool_calls[0].id
-                    messages.append({
-                        "role":"tool",
-                        "tool_call_id":toolcall_id,
-                        "content":file_content
-                    })
-                    print(file_content)
-                elif(tool_name == "edit_file"):
-                    # 调用工具
-                    result = edit_file(arguments["path"],arguments["old_text"],arguments["new_text"])
-                    # 记录调用结果
-                    toolcall_id = response.choices[0].message.tool_calls[0].id
-                    messages.append({
-                        "role":"tool",
-                        "tool_call_id":toolcall_id,
-                        "content":result
-                    })
-                    print(result)
+                    if(tool_name == "read_file"):
+                        # 调用工具
+                        file_content = read_file(arguments["path"])
+                        # 记录调用结果
+                        toolcall_id = tool_call.id
+                        messages.append({
+                            "role":"tool",
+                            "tool_call_id":toolcall_id,
+                            "content":file_content
+                        })
+                        print(file_content)
+                    elif(tool_name == "edit_file"):
+                        # 调用工具
+                        result = edit_file(arguments["path"],arguments["old_text"],arguments["new_text"])
+                        # 记录调用结果
+                        toolcall_id = tool_call.id
+                        messages.append({
+                            "role":"tool",
+                            "tool_call_id":toolcall_id,
+                            "content":result
+                        })
+                        print(result)
             elif response.choices[0].finish_reason == "stop":
-                print(response.choices[0].message.content)
+                print(message.content)
                 # 模型认为执行完成，小循环出口。
                 break
+        else:
+            # 如果不是因为完成而退出
+            notice = f"由于当前问题的回答超过了{max_single_round}轮所以终止"
+            messages.append({
+                "role":"system",
+                "content":notice
+            })
+            print(notice)
 
-        
-
-        
-    
-        
 main()

@@ -28,9 +28,38 @@ def main():
         base_url=os.getenv("DEEPSEEK_BASE_URL")
     )
 
+    tools = [{
+                "type":"function",
+                "function":{
+                    "name":"read_file",
+                    "description":"读取制定路径的文本文件内容",
+                    "parameters":{
+                        "type":"object",
+                        "properties":{
+                            "path":{"type":"string"}
+                        },
+                        "required":["path"]
+                    }
+                }
+            },{
+                "type":"function",
+                "function":{
+                    "name":"edit_file",
+                    "description":"修改制定路径的文本文件内容",
+                    "parameters":{
+                        "type":"object",
+                        "properties":{
+                            "path":{"type":"string"},
+                            "old_text":{"type":"string"},
+                            "new_text":{"type":"string"}
+                        },
+                        "required":["path","old_text","new_text"]
+                    }
+                }
+            }]
     messages = []
     while True:
-        # 构建提示词
+        # 注入用户输入
         prompt = input().strip()
         if prompt == "/exit":
             break
@@ -39,78 +68,52 @@ def main():
             "role":"user",
             "content":prompt
         })
-        tools = [{
-            "type":"function",
-            "function":{
-                "name":"read_file",
-                "description":"读取制定路径的文本文件内容",
-                "parameters":{
-                    "type":"object",
-                    "properties":{
-                        "path":{"type":"string"}
-                    },
-                    "required":["path"]
-                }
-            }
-        },{
-            "type":"function",
-            "function":{
-                "name":"edit_file",
-                "description":"修改制定路径的文本文件内容",
-                "parameters":{
-                    "type":"object",
-                    "properties":{
-                        "path":{"type":"string"},
-                        "old_text":{"type":"string"},
-                        "new_text":{"type":"string"}
-                    },
-                    "required":["path","old_text","new_text"]
-                }
-            }
-        }]
-        # 提交给大模型
-        response = client.chat.completions.create(
-            model="deepseek-flash",
-            messages=messages,
-            tools=tools
-        )
 
         # 根据response做动作
-        if response.choices[0].finish_reason == "tool_calls":
-            tool_name = response.choices[0].message.tool_calls[0].function.name
-            arguments = json.loads(response.choices[0].message.tool_calls[0].function.arguments)
+        for _ in range(10):
+            # 调用大模型
+            response = client.chat.completions.create(
+                model="deepseek-flash",
+                messages=messages,
+                tools=tools
+            )
+            messages.append(response.choices[0].message)
+            # 根据回复做反应
+            if response.choices[0].finish_reason == "tool_calls":
+                tool_name = response.choices[0].message.tool_calls[0].function.name
+                arguments = json.loads(response.choices[0].message.tool_calls[0].function.arguments)
 
-            if(tool_name == "read_file"):
-
-                # 调用工具
-                file_content = read_file(arguments["path"])
-                # 记录调用结果
-                toolcall_id = response.choices[0].message.tool_calls[0].id
+                if(tool_name == "read_file"):
+                    # 调用工具
+                    file_content = read_file(arguments["path"])
+                    # 记录调用结果
+                    toolcall_id = response.choices[0].message.tool_calls[0].id
+                    messages.append({
+                        "role":"tool",
+                        "tool_call_id":toolcall_id,
+                        "content":file_content
+                    })
+                    print(file_content)
+                elif(tool_name == "edit_file"):
+                    # 调用工具
+                    result = edit_file(arguments["path"],arguments["old_text"],arguments["new_text"])
+                    # 记录调用结果
+                    toolcall_id = response.choices[0].message.tool_calls[0].id
+                    messages.append({
+                        "role":"tool",
+                        "tool_call_id":toolcall_id,
+                        "content":result
+                    })
+                    print(result)
+            elif response.choices[0].finish_reason == "stop":
+                # 记录普通字符
                 messages.append({
-                    "role":"tool",
-                    "tool_call_id":toolcall_id,
-                    "content":file_content
+                    "role":"assistant",
+                    "content":response.choices[0].message.content
                 })
-
-                print(file_content)
-            elif(tool_name == "edit_file"):
-                # 调用工具
-                result = edit_file(arguments["path"],arguments["old_text"],arguments["new_text"])
-                # 记录调用结果
-                toolcall_id = response.choices[0].message.tool_calls[0].id
-                messages.append({
-                    "role":"tool",
-                    "tool_call_id":toolcall_id,
-                    "content":result
-                })
-                print(result)
-        elif response.choices[0].finish_reason == "stop":
-            # 记录普通字符
-            messages.append({
-                "role":"assistant",
-                "content":response.choices[0].message.content
-            })
-            print(response.choices[0].message.content)
+                print(response.choices[0].message.content)
+                # 模型认为执行完成，小循环出口。
+                break
 
         
 

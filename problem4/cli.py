@@ -106,11 +106,6 @@ def main():
                     })
                     print(result)
             elif response.choices[0].finish_reason == "stop":
-                # 记录普通字符
-                messages.append({
-                    "role":"assistant",
-                    "content":response.choices[0].message.content
-                })
                 print(response.choices[0].message.content)
                 # 模型认为执行完成，小循环出口。
                 break

@@ -2,13 +2,32 @@ from pathlib import Path
 import re
 import subprocess
 
+WORKSPACE = Path(".").resolve()
+AUTO_YES = False
+
+def _safe_path(path:str) -> Path:
+    # 直接把path拼到workspace后面（自动忽略path为绝对路径的情况）
+    target = (WORKSPACE / path).resolve()
+    # 判断拼接后路径的合法性
+    if not target.is_relative_to(WORKSPACE):
+        raise ValueError(f"禁止访问工作目录以外的路径:{path}")
+    return target
+
+def _confirm(preview:str) -> bool:
+    '''获取用户是否执行的回复'''
+    print(f"请确认操作：{preview}")
+    answer = input("是否运行执行？（y/n）:")
+    return answer == "y"
+
 def read_file(path:str,start_line:int = 1,end_line:int | None = None)->str:
-    with open(path,encoding="utf-8") as f:
+    # 判断path是否超过了当前目录范围
+    with open(_safe_path(path),encoding="utf-8") as f:
         lines = f.readlines()[start_line-1:end_line]
         return "".join(f"{i}:{line}" for i,line in enumerate(lines,start=start_line))
         
 
 def edit_file(path:str,old_text:str,new_text:str)->str:
+    path = _safe_path(path)
     content = Path(path).read_text(encoding="utf-8")
     count = content.count(old_text)
     if count == 0:
@@ -21,6 +40,7 @@ def edit_file(path:str,old_text:str,new_text:str)->str:
 
 def list_files(path:str = ".",pattern:str = "*") -> str:
     '''列出指定路径下所有文件，pattern为样式，用于按正则表达式搜索文件'''
+    path = _safe_path(path)
     root = Path(path)
 
     IGNORE_DIRS = {".git", "node_modules", "__pycache__", ".venv"}
@@ -36,6 +56,7 @@ def list_files(path:str = ".",pattern:str = "*") -> str:
     return "\n".join(results)
 
 def write_file(path:str = ".",content:str = "") -> str:
+    path = _safe_path(path)
     target_file = Path(path)
     # 写入（自动新建）目标文件
     target_file.write_text(content,encoding="utf-8")
@@ -45,7 +66,9 @@ def grep(search_content:str) -> str:
     '''在工作目录内按正则搜索，返回文件路径、行号和匹配行'''
     regex = re.compile(search_content)
     results = []
-    for current_file_path in Path(".").glob("**/*"):
+    for current_file_path in Path(WORKSPACE).glob("**/*"):
+        if not current_file_path.resolve().is_relative_to(WORKSPACE):
+            continue
         if not current_file_path.is_file():
             # 遇到文件夹时
             continue
@@ -53,7 +76,7 @@ def grep(search_content:str) -> str:
             with open(current_file_path,encoding="utf-8") as current_file:
                 lines = current_file.readlines()
                 # 找到文件中符合内容的行
-                for i,line in enumerate(lines):
+                for i,line in enumerate(lines,start=0):
                     if regex.search(line):
                         results.append(f"{current_file_path}:{i}:{line}")
         except UnicodeDecodeError:
@@ -64,12 +87,16 @@ def grep(search_content:str) -> str:
 def run_shell(command:str,timeout:int = 60)->str:
     '''执行 shell 命令，有超时（默认 60s），返回 exit code、stdout、stderr'''
     try:
-        result=subprocess.run(command,shell=True,capture_output=True,text=True,timeout=timeout)
-        return (
-            f"exit_code: {result.returncode}\n"
-            f"stdout:\n{result.stdout}\n"
-            f"stderr:\n{result.stderr}"
-        )
+        # 交给用户判断是否能执行，拿到yes之后再执行
+        if not AUTO_YES and not _confirm(command):
+            return "用户拒绝执行命令"
+        else:
+            result=subprocess.run(command,shell=True,cwd = WORKSPACE,capture_output=True,text=True,timeout=timeout)
+            return (
+                f"exit_code: {result.returncode}\n"
+                f"stdout:\n{result.stdout}\n"
+                f"stderr:\n{result.stderr}"
+            )
     except subprocess.TimeoutExpired as e:
         return (
             f"错误：命令执行超过 {timeout} 秒已终止\n"
@@ -128,6 +155,20 @@ TOOLS = [{
                 "pattern":{"type":"string","description":"用于按正则表达式筛选文件"}
             },
             "required":[]
+        }
+    }
+},{
+    "type":"function",
+    "function":{
+        "name":"write_file",
+        "description":"创建新文件或覆盖已有文件的内容；如果父目录不存在会自动创建",
+        "parameters":{
+            "type":"object",
+            "properties":{
+                "path":{"type":"string","description":"要写入的文件路径"},
+                "content":{"type":"string","description":"要写入的完整文本内容"}
+            },
+            "required":["path","content"]
         }
     }
 },{

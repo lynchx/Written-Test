@@ -1,5 +1,7 @@
 import json
 import os
+import sys
+import tools
 from pathlib import Path
 
 from openai import OpenAI
@@ -8,11 +10,13 @@ from tools import TOOLS,run_tool
 
 
 def main():
+    args = sys.argv[1:] # 只有 --yes 一种可能
     load_dotenv(Path(__file__).with_name(".env"))
     client = OpenAI(
         api_key=os.getenv("DEEPSEEK_API_KEY"),
         base_url=os.getenv("DEEPSEEK_BASE_URL")
     )
+    tools.AUTO_YES = "--yes" in args
 
     messages = []
     while True:
